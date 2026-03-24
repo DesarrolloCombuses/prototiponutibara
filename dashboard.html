@@ -1,0 +1,418 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Despachos Combuses</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="styles.css">
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+></script>
+</head>
+<body>
+
+<div class="dashboard-container">
+
+    <nav class="dashboard-nav">
+        <h1 class="dashboard-brand">
+            <img
+                src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTj-tq3BshHFf6bNvxrroJukZptp60Xd79mTA&s"
+                alt="Logo Combuses"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+            >
+            <span>Plataforma de Despachos</span>
+        </h1>
+        <div>
+            <span id="networkStatus" class="network-badge online">En linea</span>
+            <span id="userEmail"></span>
+            <button onclick="logout()" class="btn-logout">Salir</button>
+        </div>
+    </nav>
+
+    <div class="dashboard-content">
+        <div class="session-tabs">
+            <button id="sessionManagerBtn" class="session-tab" type="button">Inicio de labores gestores</button>
+            <button id="sessionDispatchBtn" class="session-tab active" type="button">Gestion de despachos</button>
+            <button id="sessionDispatchNoExternalBtn" class="session-tab" type="button">Gestion de despachos alterno</button>
+            <button id="sessionDriverQrBtn" class="session-tab" type="button">Validacion QR conductor</button>
+            <button id="sessionSalidasBtn" class="session-tab" type="button">planilla de salidas vehiculos</button>
+            <button id="sessionControlLaboresBtn" class="session-tab" type="button">Control labores</button>
+            <button id="sessionControlImportBtn" class="session-tab" type="button">Importar ControlData</button>
+            <button id="sessionControlAuditBtn" class="session-tab" type="button">Auditoria control</button>
+            <button id="sessionMissingBtn" class="session-tab" type="button">Reporte de viajes sin pasajeros</button>
+            <button id="sessionFleetBtn" class="session-tab" type="button">Parque automotor ERP</button>
+            <button id="sessionDailyReportBtn" class="session-tab" type="button">Informe diario flota</button>
+            <button id="sessionSicovBtn" class="session-tab" type="button">Preoperacionales SICOV</button>
+            <button id="sessionExternalVcBtn" class="session-tab" type="button">Registros biometricos vehiculos</button>
+            <button id="sessionUpdatesBtn" class="session-tab" type="button">Actualizaciones de datos</button>
+        </div>
+
+        <section id="managerSession" class="session-view">
+            <section class="card">
+                <h2>Inicio de labores Gestores</h2>
+                <p class="user-guide">Guia: 1) Verifica tu identidad de gestor, 2) selecciona grupo si aplica, 3) inicia turno al comenzar labores, 4) finaliza turno al terminar.</p>
+                <p id="managerStepGuide" class="step-guide">Paso 1/3: valida tu identidad de gestor.</p>
+                <div class="manager-grid">
+                    <p id="managerIdentity" class="driver-info">Gestor: -</p>
+                    <select id="managerItineraryGroup">
+                        <option value="">Todos los grupos</option>
+                    </select>
+                    <button type="button" id="startShiftBtn" class="btn-primary">Iniciar turno</button>
+                    <button type="button" id="endShiftBtn" class="btn-secondary">Finalizar turno</button>
+                </div>
+                <p id="managerStatus" class="driver-info">Cargando estado del gestor...</p>
+            </section>
+
+            <section class="card">
+                <h2>Registros de labores</h2>
+                <div id="managerShiftHistory" class="manager-shift-history"></div>
+                <div class="history-pagination">
+                    <button type="button" id="shiftPrevBtn" class="btn-secondary">Anterior</button>
+                    <span id="shiftPageInfo">Pagina 1</span>
+                    <button type="button" id="shiftNextBtn" class="btn-secondary">Siguiente</button>
+                </div>
+            </section>
+        </section>
+
+        <section id="dispatchSession" class="session-view active">
+            <section id="dispatchLockedNotice" class="card" style="display:none;">
+                <h2>Gestion de despachos</h2>
+                <p id="dispatchLockedText" class="driver-info">Debes iniciar turno en la pestaña Control gestor para habilitar esta seccion.</p>
+            </section>
+
+            <section id="dispatchFormCard" class="card">
+                <h2 class="dispatch-title"><span class="dispatch-title-icon">&#128336;</span> Realiza Un Despacho</h2>
+                <p id="liveClock24" class="driver-info live-clock">Hora actual (24h): --:--:--</p>
+                <p id="dispatchModeInfo" class="driver-info">Modo: despacho estandar.</p>
+                <p class="user-guide">Guia: selecciona vehiculo y conductor, confirma hora/ruta y registra observaciones del viaje. Luego pulsa Realizar Despacho.</p>
+
+                <form id="dispatchForm" class="dispatch-form">
+                    <p class="form-guide">Completa en este orden: Vehiculo, conductor, hora, ruta y observaciones.</p>
+                    <p id="dispatchStepGuide" class="step-guide">Paso 1/4: Selecciona vehiculo.</p>
+                    <input type="text" id="vehicleSearch" placeholder="Buscar vehiculo por placa, ID o interno">
+                    <select id="vehicle" required>
+                        <option value="">1) Selecciona vehiculo</option>
+                    </select>
+                    <button type="button" id="scanVehicleQrBtn" class="btn-secondary">Leer QR vehiculo</button>
+                    <div id="quickRecentDispatches" class="quick-dispatches">
+                        <p class="quick-title">Ultimos despachos realizados</p>
+                        <div id="quickRecentDispatchesList" class="quick-list">
+                            <p class="quick-empty">Sin datos recientes.</p>
+                        </div>
+                    </div>
+                    <p id="vehicleInfo" class="driver-info">Cargando vehiculos...</p>
+                    <p id="vehicleSelectedMeta" class="driver-info">ID vehiculo: -</p>
+                    <div id="vehicleDocsPanel" class="vehicle-docs" style="display:none;"></div>
+
+                    <input type="text" id="driverSearch" placeholder="Buscar conductor por nombre, cedula o ID">
+                    <select id="driver" required>
+                        <option value="">2) Selecciona conductor</option>
+                    </select>
+                    <p id="driverInfo" class="driver-info">Cargando conductores...</p>
+                    <p id="driverSelectedMeta" class="driver-info">ID conductor: -</p>
+
+                    <label for="departureDate">3) Fecha de salida</label>
+                    <input type="text" id="departureDate" placeholder="Fecha (DD/MM/YYYY)">
+
+                    <label for="departureTime">4) Hora de salida del vehiculo</label>
+                    <input type="time" id="departureTime" step="60" required aria-label="Hora de salida del vehiculo">
+
+                    <select id="route" required>
+                        <option value="">5) Selecciona itinerario</option>
+                    </select>
+                    <p id="routeSelectedMeta" class="driver-info">ID itinerario: -</p>
+                    <input type="text" id="manager" placeholder="Gestor (autocompletado)" readonly>
+                    <textarea id="notes" rows="3" placeholder="Observaciones"></textarea>
+
+                    <button type="submit" id="submitDispatchBtn" class="btn-primary">Realizar Despacho</button>
+                </form>
+            </section>
+
+            <section id="dispatchListCard" class="card">
+                <h2>Despachos registrados</h2>
+                <p class="user-guide">Guia: usa filtros por fecha, usuario o itinerario. En cada despacho puedes editar pasajeros solo si eres el gestor que lo registro.</p>
+                <div class="dispatch-filters dispatch-filters-advanced">
+                    <input type="date" id="dispatchDateFilter">
+                    <input type="text" id="dispatchManagerFilter" placeholder="Filtrar por usuario/gestor">
+                    <select id="dispatchItineraryFilter">
+                        <option value="">Todos los itinerarios</option>
+                    </select>
+                </div>
+                <div id="passengerAlert" class="passenger-alert" style="display:none;"></div>
+                <div id="dispatchesList" class="dispatches-list"></div>
+                <div class="dispatch-pagination">
+                    <button type="button" id="dispatchPrevBtn" class="btn-secondary">Anterior</button>
+                    <span id="dispatchPageInfo">Pagina 1</span>
+                    <button type="button" id="dispatchNextBtn" class="btn-secondary">Siguiente</button>
+                </div>
+
+                <hr class="dispatch-separator">
+                <h3>Respuestas Sonar (local)</h3>
+                <p id="sonarLocalStatus" class="driver-info">Sin registros locales.</p>
+                <div class="dispatch-filters">
+                    <button type="button" id="clearSonarLocalBtn" class="btn-secondary">Limpiar historial local</button>
+                </div>
+                <div id="sonarLocalTable" class="sonar-local-table"></div>
+            </section>
+        </section>
+
+        <section id="salidasSession" class="session-view">
+            <section class="card">
+                <h2>Lista de salidas de Despachos</h2>
+                <p class="user-guide">Guia: filtra por fecha e itinerario para revisar planilla. Desde esta vista puedes editar observaciones y descargar el archivo para Excel.</p>
+                <div class="dispatch-filters">
+                    <input type="date" id="salidasDateFilter">
+                    <select id="itineraryFilter">
+                        <option value="">Todos los itinerarios</option>
+                    </select>
+                </div>
+                <div class="dispatch-filters">
+                    <input type="text" id="salidasSearchFilter" placeholder="Buscar por vehiculo o conductor">
+                </div>
+                <div class="dispatch-filters">
+                    <button id="exportSalidasBtn" type="button" class="btn-secondary">Descargar planilla (Excel)</button>
+                </div>
+                <p id="salidasPassengerTotal" class="driver-info">Total pasajeros filtrados: 0</p>
+                <div id="salidasList" class="salidas-list"></div>
+            </section>
+        </section>
+
+        <section id="driverQrSession" class="session-view">
+            <section class="card">
+                <h2>Despacho por QR (Conductor)</h2>
+                <p class="user-guide">Guia: 1) selecciona itinerario de Nutibara, 2) carga vehiculo/conductor (manual o QR), 3) confirma fecha de hoy, 4) define hora y registra despacho.</p>
+                <p id="driverQrFormStepGuide" class="step-guide">Paso 1/4: selecciona itinerario de Nutibara.</p>
+
+                <form id="driverQrDispatchForm" class="dispatch-form">
+                    <div id="driverQrStep1" class="driver-qr-step">
+                        <p class="form-guide">Selecciona un itinerario del grupo Nutibara.</p>
+                        <select id="driverQrRoute" required>
+                            <option value="">Selecciona itinerario Nutibara</option>
+                        </select>
+                        <p id="driverQrItineraryInfo" class="driver-info">Itinerario: -</p>
+                    </div>
+
+                    <div id="driverQrStep2" class="driver-qr-step" style="display:none;">
+                        <p class="form-guide">Primero lee el QR del conductor para cargar vehiculo y conductor automaticamente.</p>
+                        <button type="button" id="scanDriverAssignQrBtn" class="btn-secondary">Leer QR conductor</button>
+                        <button type="button" id="driverQrContingencyBtn" class="btn-secondary">Usar contingencia (sin QR)</button>
+                        <div id="driverQrVehicleManualWrap" style="display:none;">
+                            <input type="text" id="driverQrVehicleSearch" placeholder="Buscar vehiculo por placa, ID o interno">
+                            <select id="driverQrVehicle" required>
+                                <option value="">Selecciona vehiculo</option>
+                            </select>
+                        </div>
+                        <p id="driverQrVehicleInfo" class="driver-info">ID vehiculo: -</p>
+                    </div>
+
+                    <div id="driverQrStep3" class="driver-qr-step" style="display:none;">
+                        <p class="form-guide">El conductor se carga por QR. Solo en contingencia puedes seleccionarlo manualmente.</p>
+                        <div id="driverQrDriverManualWrap" style="display:none;">
+                            <input type="text" id="driverQrDriverSearch" placeholder="Buscar conductor por nombre, cedula o ID">
+                            <select id="driverQrDriver" required>
+                                <option value="">Selecciona conductor</option>
+                            </select>
+                        </div>
+                        <p id="driverQrDriverInfo" class="driver-info">ID conductor: -</p>
+                    </div>
+
+                    <div id="driverQrStep4" class="driver-qr-step" style="display:none;">
+                        <p class="form-guide">Confirma fecha, hora y observaciones.</p>
+                        <label for="driverQrDepartureDate">Fecha de salida (hoy)</label>
+                        <input type="text" id="driverQrDepartureDate" placeholder="Fecha (DD/MM/YYYY)" readonly>
+                        <label for="driverQrDepartureTime">Hora de salida</label>
+                        <input type="time" id="driverQrDepartureTime" step="60" required>
+                        <textarea id="driverQrNotes" rows="3" placeholder="Observaciones"></textarea>
+                        <button type="submit" id="driverQrSubmitBtn" class="btn-primary">Realizar Despacho por QR</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card" style="display:none;">
+                <h2>Validacion QR de conductor</h2>
+                <p class="user-guide">Guia: selecciona un despacho pendiente, escanea el QR proyectado (ID|HHMMSS) y confirma para completar la validacion.</p>
+                <div class="dispatch-filters dispatch-filters-advanced">
+                    <input type="date" id="driverQrDateFilter">
+                    <input type="text" id="driverQrSearch" placeholder="Buscar por vehiculo, conductor o ruta">
+                    <button id="refreshDriverQrBtn" type="button" class="btn-secondary">Actualizar</button>
+                </div>
+                <p id="driverQrStatus" class="driver-info">Estado: esperando seleccion de despacho.</p>
+                <div id="driverQrList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="controlLaboresSession" class="session-view">
+            <section class="card">
+                <h2>Inicio de labores control</h2>
+                <p class="user-guide">Guia: primero busca al colaborador en la programacion del dia y registra el ingreso desde su fila. La salida se finaliza al terminar labores.</p>
+                <div class="dispatch-filters dispatch-filters-advanced">
+                    <input type="date" id="controlLaboresDateFilter">
+                    <input type="text" id="controlLaboresSearch" placeholder="Buscar colaborador en programacion">
+                    <select id="controlColaboradorSelect">
+                        <option value="">Selecciona colaborador</option>
+                    </select>
+                </div>
+                <p id="controlLaboresProgramInfo" class="driver-info">Programacion: -</p>
+                <div id="controlProgramList" class="fleet-list"></div>
+                <p id="controlLaboresStatus" class="driver-info">Estado: cargando...</p>
+            </section>
+
+            <section class="card">
+                <h2>Registros de labores control</h2>
+                <div class="dispatch-filters dispatch-filters-advanced">
+                    <input type="date" id="controlLaboresHistoryDate">
+                    <input type="text" id="controlLaboresHistorySearch" placeholder="Buscar por colaborador o usuario">
+                </div>
+                <div id="controlLaboresList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="controlImportSession" class="session-view">
+            <section class="card">
+                <h2>Importar ControlData (Excel)</h2>
+                <p class="user-guide">Guia: selecciona el archivo Excel de programacion y pulsa Importar. Se cargan colaboradores y turnos programados sin borrar datos existentes.</p>
+                <div class="dispatch-filters dispatch-filters-advanced">
+                    <input type="file" id="controlImportFile" accept=".xlsx,.xls">
+                    <button id="importControlExcelBtn" type="button" class="btn-primary">Importar Excel</button>
+                </div>
+                <p id="controlImportStatus" class="driver-info">Estado: pendiente de importacion.</p>
+                <div id="controlImportSummary" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="controlAuditSession" class="session-view">
+            <section class="card">
+                <h2>Auditoria de viajes (Control)</h2>
+                <p class="user-guide">Guia: aqui puedes registrar comentarios de auditoria. Cada comentario se agrega al historial en observaciones sin borrar lo anterior.</p>
+                <div class="dispatch-filters audit-filters">
+                    <input type="date" id="controlAuditDateFilter">
+                    <select id="controlAuditItineraryFilter">
+                        <option value="">Todos los itinerarios</option>
+                    </select>
+                    <input type="text" id="controlAuditSearchFilter" placeholder="Buscar por vehiculo o conductor">
+                    <div class="audit-filters-actions">
+                        <button id="refreshControlAuditBtn" type="button" class="btn-secondary">Actualizar</button>
+                        <button id="exportControlAuditBtn" type="button" class="btn-secondary">Descargar auditoria (Excel)</button>
+                    </div>
+                </div>
+                <div id="controlAuditList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="dailyReportSession" class="session-view">
+            <section class="card">
+                <h2>Informe diario de flota</h2>
+                <p class="user-guide">Guia: selecciona la fecha para ver cuántos vehículos están laborando y cuántos no.</p>
+                <div class="dispatch-filters">
+                    <input type="date" id="dailyReportDateFilter">
+                </div>
+                <div id="dailyLaborReport" class="daily-labor-report"></div>
+            </section>
+        </section>
+
+        <section id="fleetSession" class="session-view">
+            <section class="card">
+                <h2>Parque automotor</h2>
+                <p id="fleetStatus" class="driver-info">Cargando parque automotor...</p>
+                <div id="fleetList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="sicovSession" class="session-view">
+            <section class="card">
+                <h2>Preoperacionales SICOV</h2>
+                <input type="text" id="sicovFilter" placeholder="Filtrar por vehiculo, placa, conductor o texto">
+                <p id="sicovStatus" class="driver-info">Cargando preoperacionales SICOV...</p>
+                <div id="sicovList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="externalVcSession" class="session-view">
+            <section class="card">
+                <h2>Vehiculo-Conductores</h2>
+                <input type="text" id="externalVcFilter" placeholder="Filtrar por vehiculo, cedula, nombre o texto">
+                <p id="externalVcStatus" class="driver-info">Cargando datos de vehiculo_conductores...</p>
+                <div id="externalVcList" class="fleet-list"></div>
+            </section>
+        </section>
+
+        <section id="updatesSession" class="session-view">
+            <section class="card csv-refresh-card">
+                <h2>Actualizaciones</h2>
+                <div class="csv-actions">
+                    <button id="refreshAllCsvBtn" type="button" class="btn-primary">Actualizar todo</button>
+                    <button id="refreshVehiclesCsvBtn" type="button" class="btn-secondary">Actualizar vehiculos</button>
+                    <button id="refreshDriversCsvBtn" type="button" class="btn-secondary">Actualizar conductores</button>
+                    <button id="refreshFleetCsvBtn" type="button" class="btn-secondary">Actualizar parque automotor</button>
+                    <button id="refreshSicovCsvBtn" type="button" class="btn-secondary">Actualizar SICOV</button>
+                    <button id="refreshExternalVcBtn" type="button" class="btn-secondary">Actualizar Vehiculo-Conductores</button>
+                </div>
+            </section>
+        </section>
+
+        <section id="missingSession" class="session-view">
+            <section class="card">
+                <h2>Viajes sin pasajeros</h2>
+                <p class="user-guide">Guia: aqui se listan despachos con pasajeros faltantes. Ingresa pasajeros y completa observaciones para cerrar el registro correctamente.</p>
+                <div class="dispatch-filters">
+                    <select id="missingItineraryFilter">
+                        <option value="">Todos los itinerarios</option>
+                    </select>
+                </div>
+                <div id="missingPassengerList" class="missing-passenger-list"></div>
+            </section>
+        </section>
+    </div>
+</div>
+
+<div id="dispatchConfirmModal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+        <h3>Verificar despacho</h3>
+        <p id="dispatchConfirmText">Existe un despacho cercano para este vehiculo.</p>
+        <div class="modal-actions">
+            <button type="button" id="dispatchConfirmCancel" class="btn-secondary">Cancelar</button>
+            <button type="button" id="dispatchConfirmOk" class="btn-primary">Despachar de todos modos</button>
+        </div>
+    </div>
+</div>
+
+<div id="qrScannerModal" class="modal-overlay" style="display:none;">
+    <div class="modal-card qr-modal-card">
+        <h3>Escanear QR de vehiculo</h3>
+        <p id="qrScannerStatus">Apunta la camara al codigo QR del vehiculo.</p>
+        <video id="qrScannerVideo" autoplay playsinline muted></video>
+        <div class="modal-actions">
+            <button type="button" id="qrScannerClose" class="btn-secondary">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<div id="driverQrScannerModal" class="modal-overlay" style="display:none;">
+    <div class="modal-card qr-modal-card">
+        <h3>Validar QR de conductor</h3>
+        <p id="driverQrScannerStatus">Apunta la camara al QR proyectado.</p>
+        <video id="driverQrScannerVideo" autoplay playsinline muted></video>
+        <div class="modal-actions">
+            <button type="button" id="driverQrScannerClose" class="btn-secondary">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<script src="dashboard.config.js"></script>
+<script src="dashboard.helpers.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>
